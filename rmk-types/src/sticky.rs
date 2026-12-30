@@ -36,27 +36,43 @@ pub struct StickyReleaseConditions {
     pub layer_change: bool,
 }
 
-/// Owned sticky profile used by host APIs and flash storage.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, MaxSize)]
+/// Sticky key profile, parameterized by how its `ignore` key group is stored.
+///
+/// Defaults to an owned [`KeyGroup`] for host APIs and flash storage; firmware
+/// configuration uses `Option<&'static KeyGroup>` to keep compiled defaults in `.rodata`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, MaxSize)]
 #[cfg_attr(feature = "defmt", derive(defmt::Format))]
 #[cfg_attr(feature = "wasm", derive(tsify::Tsify))]
-pub struct StickyProfile {
+pub struct StickyProfile<G = KeyGroup> {
     pub release_on: StickyReleaseConditions,
     /// Keys that neither consume the sticky key nor count as using it while held.
-    pub ignore: KeyGroup,
+    #[cfg_attr(feature = "wasm", tsify(type = "KeyGroup"))]
+    pub ignore: G,
     /// Milliseconds to wait after source release; `0` disables expiry.
     pub wait_timeout_ms: u16,
     /// Hold duration in milliseconds that ends the sticky on source release; `0` disables the check.
     pub hold_timeout_ms: u16,
 }
 
-impl Default for StickyProfile {
+impl<G: Default> Default for StickyProfile<G> {
     fn default() -> Self {
         Self {
             release_on: StickyReleaseConditions::default(),
-            ignore: KeyGroup::new(),
+            ignore: G::default(),
             wait_timeout_ms: DEFAULT_STICKY_WAIT_TIMEOUT_MS,
             hold_timeout_ms: DEFAULT_STICKY_HOLD_TIMEOUT_MS,
+        }
+    }
+}
+
+impl<G> StickyProfile<G> {
+    /// Copies the scalar settings of `self` with `ignore` replaced.
+    pub const fn with_ignore<H>(&self, ignore: H) -> StickyProfile<H> {
+        StickyProfile {
+            release_on: self.release_on,
+            ignore,
+            wait_timeout_ms: self.wait_timeout_ms,
+            hold_timeout_ms: self.hold_timeout_ms,
         }
     }
 }

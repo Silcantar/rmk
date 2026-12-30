@@ -1,12 +1,10 @@
 use embassy_time::Duration;
 use heapless::Vec;
 use rmk_types::combo::Combo as ComboConfig;
-use rmk_types::constants::{DEFAULT_STICKY_HOLD_TIMEOUT_MS, DEFAULT_STICKY_WAIT_TIMEOUT_MS};
 use rmk_types::fork::Fork;
 use rmk_types::key_group::KeyGroup;
 use rmk_types::keyboard_macros::MacroOp;
 use rmk_types::morse::{Morse, MorseMode, MorseProfile};
-use rmk_types::sticky::StickyReleaseConditions;
 
 use crate::{MAX_AUTO_MOUSE_LAYERS, MAX_COMBOS, MAX_FORKS, MAX_MORSE_PROFILES, MAX_MORSES, MAX_STICKY_PROFILES};
 
@@ -195,49 +193,9 @@ impl Default for MorsesConfig {
 }
 
 /// Configuration for one sticky key profile.
-#[derive(Clone, Copy, Debug)]
-pub struct StickyProfile {
-    /// Release conditions after source release; the first match wins.
-    pub release_on: StickyReleaseConditions,
-    /// Key group excluded from consumption and hold detection; presses restart the wait timer.
-    ///
-    /// With the `rynk` feature, the keymap holds the runtime copy and this stays the compiled-in default.
-    pub ignore: Option<&'static KeyGroup>,
-    /// Milliseconds to wait after source release; `0` disables expiry.
-    pub wait_timeout_ms: u16,
-    /// Hold duration in milliseconds that ends the sticky on source release; `0` disables duration check.
-    pub hold_timeout_ms: u16,
-}
-
-impl Default for StickyProfile {
-    fn default() -> Self {
-        Self {
-            release_on: StickyReleaseConditions::default(),
-            ignore: None,
-            wait_timeout_ms: DEFAULT_STICKY_WAIT_TIMEOUT_MS,
-            hold_timeout_ms: DEFAULT_STICKY_HOLD_TIMEOUT_MS,
-        }
-    }
-}
-
-#[cfg(feature = "rynk")]
-impl StickyProfile {
-    pub(crate) fn to_sticky_profile(self, ignore: KeyGroup) -> rmk_types::sticky::StickyProfile {
-        rmk_types::sticky::StickyProfile {
-            release_on: self.release_on,
-            ignore,
-            wait_timeout_ms: self.wait_timeout_ms,
-            hold_timeout_ms: self.hold_timeout_ms,
-        }
-    }
-
-    /// Updates scalar settings on `self`, preserving `self.ignore` as the compiled-in default.
-    pub(crate) fn update_from(&mut self, profile: &rmk_types::sticky::StickyProfile) {
-        self.release_on = profile.release_on;
-        self.wait_timeout_ms = profile.wait_timeout_ms;
-        self.hold_timeout_ms = profile.hold_timeout_ms;
-    }
-}
+///
+/// With the `rynk` feature, the keymap holds the runtime `ignore` copy and this stays the compiled-in default.
+pub type StickyProfile = rmk_types::sticky::StickyProfile<Option<&'static KeyGroup>>;
 
 /// Configuration for sticky keys (`SK`).
 #[derive(Clone, Debug, Default)]
@@ -261,9 +219,19 @@ impl StickyKeyConfig {
         while self.profiles.push(self.default_profile).is_ok() {}
     }
 
-    /// The profile a host edits at `idx`; only `STICKY_PROFILE_DEFAULT` names the default one.
+    /// The profile a host addresses at `idx`; only `STICKY_PROFILE_DEFAULT` names the default one.
     #[cfg(feature = "rynk")]
-    pub(crate) fn profile_mut(&mut self, idx: u8) -> Option<&mut StickyProfile> {
+    pub(crate) fn get(&self, idx: u8) -> Option<&StickyProfile> {
+        if idx == rmk_types::sticky::STICKY_PROFILE_DEFAULT {
+            Some(&self.default_profile)
+        } else {
+            self.profiles.get(idx as usize)
+        }
+    }
+
+    /// Mutable counterpart to [`Self::get`].
+    #[cfg(feature = "rynk")]
+    pub(crate) fn get_mut(&mut self, idx: u8) -> Option<&mut StickyProfile> {
         if idx == rmk_types::sticky::STICKY_PROFILE_DEFAULT {
             Some(&mut self.default_profile)
         } else {

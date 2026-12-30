@@ -93,9 +93,9 @@ impl<const ROW: usize, const COL: usize, const NUM_LAYER: usize, const NUM_ENCOD
                 }
                 #[cfg(feature = "rynk")]
                 StorageKey::StickyProfile(idx) => {
-                    if let Some(slot) = behavior.sticky_key.profile_mut(idx) {
+                    if let Some(slot) = behavior.sticky_key.get_mut(idx) {
                         let saved = StorageKey::sticky_profile(idx).decode(bytes)?;
-                        slot.update_from(&saved);
+                        *slot = saved.with_ignore(slot.ignore);
                         let i = sticky_ignore_slot(idx);
                         if !KeyGroupPool::new(&mut self.key_group_pool)
                             .update(&mut self.sticky_ignores[i], &saved.ignore)
@@ -170,7 +170,7 @@ impl<const ROW: usize, const COL: usize, const NUM_LAYER: usize, const NUM_ENCOD
         #[cfg(feature = "rynk")]
         for idx in (0..behavior.sticky_key.profiles.len() as u8).chain([STICKY_PROFILE_DEFAULT]) {
             let cfg = behavior.sticky_key.profile(idx);
-            let profile = cfg.to_sticky_profile(cfg.ignore.cloned().unwrap_or_default());
+            let profile = cfg.with_ignore(cfg.ignore.cloned().unwrap_or_default());
             log_err(storage.put(StorageKey::sticky_profile(idx), &profile).await);
         }
         // Write the whole buffer, so a macro written over the host protocol is reset to its

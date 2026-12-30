@@ -257,7 +257,7 @@ pub(crate) const MAX_VALUE_SIZE: usize = max_size(&[
     #[cfg(feature = "host")]
     AutoMouseLayer::POSTCARD_MAX_SIZE,
     #[cfg(feature = "rynk")]
-    StickyProfile::POSTCARD_MAX_SIZE,
+    <StickyProfile>::POSTCARD_MAX_SIZE,
     #[cfg(feature = "_ble")]
     ProfileInfo::POSTCARD_MAX_SIZE,
 ]);

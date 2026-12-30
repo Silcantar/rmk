@@ -27,7 +27,7 @@ use self::combo::ComboState;
 use self::key_groups::{KeyGroupHandle, KeyGroupPool};
 use self::macros::Macros;
 use crate::config::behavior::Combo;
-use crate::config::{BehaviorConfig, MouseKeyConfig, PositionalConfig, StickyProfile};
+use crate::config::{BehaviorConfig, MouseKeyConfig, PositionalConfig};
 use crate::event::{ActiveLayerEvent, Direction, KeyboardEvent, KeyboardEventSource, publish_event};
 #[cfg(feature = "host_lock")]
 pub use crate::matrix_state::MatrixState;
@@ -865,8 +865,8 @@ impl<'a> KeyMap<'a> {
         self.inner.borrow().behavior.combo.prior_idle_time
     }
 
-    pub(crate) fn sticky_profile(&self, profile: u8) -> StickyProfile {
-        *self.inner.borrow().behavior.sticky_key.profile(profile)
+    pub(crate) fn sticky_profile(&self, profile: u8) -> rmk_types::sticky::StickyProfile<()> {
+        self.inner.borrow().behavior.sticky_key.profile(profile).with_ignore(())
     }
 
     pub(crate) fn matches_sticky_ignore(&self, profile: u8, action: Action, source: KeyboardEventSource) -> bool {
@@ -890,9 +890,9 @@ impl<'a> KeyMap<'a> {
 
     #[cfg(feature = "rynk")]
     pub(crate) fn get_sticky_profile(&self, idx: u8) -> Option<rmk_types::sticky::StickyProfile> {
-        let mut inner = self.inner.borrow_mut();
-        let profile = *inner.behavior.sticky_key.profile_mut(idx)?;
-        Some(profile.to_sticky_profile(inner.key_groups.read(inner.sticky_ignores[sticky_ignore_slot(idx)])))
+        let inner = self.inner.borrow();
+        let profile = *inner.behavior.sticky_key.get(idx)?;
+        Some(profile.with_ignore(inner.key_groups.read(inner.sticky_ignores[sticky_ignore_slot(idx)])))
     }
 
     /// `false` when `idx` is out of range or the key group pool is full.
@@ -900,14 +900,14 @@ impl<'a> KeyMap<'a> {
     pub(crate) fn set_sticky_profile(&self, idx: u8, profile: &rmk_types::sticky::StickyProfile) -> bool {
         let mut inner = self.inner.borrow_mut();
         let inner = &mut *inner;
-        let Some(slot) = inner.behavior.sticky_key.profile_mut(idx) else {
+        let Some(slot) = inner.behavior.sticky_key.get_mut(idx) else {
             return false;
         };
         let ignore = &mut inner.sticky_ignores[sticky_ignore_slot(idx)];
         if !inner.key_groups.update(ignore, &profile.ignore) {
             return false;
         }
-        slot.update_from(profile);
+        *slot = profile.with_ignore(slot.ignore);
         true
     }
 
